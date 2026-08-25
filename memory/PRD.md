@@ -25,6 +25,12 @@ User emphasis: files marked for deletion must be COMPLETELY redundant (duplicate
 - Iteration 2: Privacy Shield (contents never leave device; anonymize toggle default ON redacts names/paths from AI - privacy_mode param), App Booster (per-app cache grouping via detect_apps, impact tiers, one-click select, app_booster preset), Scan History (GET /api/scans + ScanHistory.js), Deep duplicate scan toggle (full-file client hashing), CSV report export (BOM, he/en), Trash-instead-of-delete (fs mode moves files to CleanIQ_Trash folder, skipped in rescans)
 - Testing: iteration_1 & iteration_2 - backend 100%, frontend 100% (pytest at /app/backend/tests/)
 
+- Iteration 3 (June 2026): Trash Restore panel (fs mode, restore from CleanIQ_Trash with one click), Cleanup Health Score (0-100 ring in StorageHero, rises after cleaning), Scheduled Reminders (localStorage: cleaniq_last_scan + cleaniq_reminder_weeks; overdue banner + frequency select 1/2/4 weeks), PDF Summary (reportPdf.js - print-window styled report with score, savings, category bars, top files; Hebrew-safe)
+- Testing: iteration_1/2/3 - backend 100%, frontend 100%
+
+## Open user request (awaiting answers)
+- Gmail/Drive/Photos organizer: user asked for Gmail spam/ads cleanup, photo organization by face, blurry/duplicate photo deletion, folders for download. Asked user: which parts, Google OAuth credentials availability, face detection method (local vs external), auto-delete criteria. NOTE: Google Photos API no longer allows full library access or face groups - photos must be picked/uploaded. Gmail/Drive need user's Google Cloud OAuth Client ID+Secret.
+
 ## Backlog
 - P2: Cap/TTL on Mongo scans collection
 - P2: Trash restore UI (browse CleanIQ_Trash and restore files)

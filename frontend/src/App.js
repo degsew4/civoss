@@ -2,7 +2,7 @@ import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import axios from "axios";
 import { Toaster, toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { Trash2, FolderSearch } from "lucide-react";
+import { Trash2, FolderSearch, BellRing, X } from "lucide-react";
 import HeaderNav from "./components/HeaderNav";
 import StorageHero from "./components/StorageHero";
 import FolderPickerScan from "./components/FolderPickerScan";
@@ -12,6 +12,8 @@ import DeleteConfirmationModal from "./components/DeleteConfirmationModal";
 import PrivacyShield from "./components/PrivacyShield";
 import AppBooster from "./components/AppBooster";
 import ScanHistory from "./components/ScanHistory";
+import TrashPanel from "./components/TrashPanel";
+import printPdfReport from "./reportPdf";
 import { T, formatBytes } from "./i18n";
 import "./App.css";
 
@@ -60,6 +62,10 @@ export default function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [source, setSource] = useState(null);
+  const [cleanedBytes, setCleanedBytes] = useState(0);
+  const [trashFiles, setTrashFiles] = useState([]);
+  const [reminderWeeks, setReminderWeeksState] = useState(() => Number(localStorage.getItem("cleaniq_reminder_weeks")) || 2);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
   const fsHandles = useRef(new Map());
   const rootHandle = useRef(null);
   const t = T[lang];
@@ -95,6 +101,60 @@ export default function App() {
     return { totalFiles: files.length, totalSize, reclaimable, safeCount, cautionCount, byCat };
   }, [files]);
 
+  const setReminderWeeks = (w) => {
+    localStorage.setItem("cleaniq_reminder_weeks", String(w));
+    setReminderWeeksState(w);
+  };
+  const lastScanTs = Number(localStorage.getItem("cleaniq_last_scan")) || 0;
+  const overdueDays = lastScanTs ? Math.floor((Date.now() - lastScanTs) / 86400000) : 0;
+  const showReminder = !reminderDismissed && lastScanTs > 0 && overdueDays >= reminderWeeks * 7 && files.length === 0;
+
+  const score = useMemo(() => {
+    const total = stats.totalSize || 1;
+    const junkPct = stats.reclaimable / total;
+    const s = 100 - Math.min(55, junkPct * 160) - Math.min(15, stats.cautionCount * 1.5);
+    return Math.max(15, Math.round(s));
+  }, [stats]);
+
+  const loadTrash = useCallback(async () => {
+    if (!rootHandle.current) return;
+    try {
+      const td = await rootHandle.current.getDirectoryHandle("CleanIQ_Trash");
+      const items = [];
+      for await (const e of td.values()) {
+        if (e.kind === "file") {
+          const f = await e.getFile();
+          items.push({ name: e.name, size: f.size });
+        }
+      }
+      setTrashFiles(items);
+    } catch {
+      setTrashFiles([]);
+    }
+  }, []);
+
+  const handleRestore = async (name) => {
+    try {
+      const td = await rootHandle.current.getDirectoryHandle("CleanIQ_Trash");
+      const fh = await td.getFileHandle(name);
+      const file = await fh.getFile();
+      const original = name.replace(/^\d+_/, "");
+      const dest = await rootHandle.current.getFileHandle(original, { create: true });
+      const w = await dest.createWritable();
+      await w.write(file);
+      await w.close();
+      await td.removeEntry(name);
+      loadTrash();
+      toast.success(t.toasts.restored(original));
+    } catch {
+      toast.error(t.toasts.deleteFailed);
+    }
+  };
+
+  const handlePdf = () => {
+    if (!printPdfReport({ t, lang, stats, score, cleanedBytes, files })) toast.error(t.toasts.popupBlocked);
+  };
+
   const applyResult = (data, src) => {
     setFiles(data.files);
     setApps(data.apps || []);
@@ -102,6 +162,7 @@ export default function App() {
     setSelected(new Set());
     setSource(src);
     setScan({ active: false, step: "ready", progress: 100 });
+    localStorage.setItem("cleaniq_last_scan", String(Date.now()));
     loadHistory();
   };
 
@@ -140,6 +201,7 @@ export default function App() {
       setScan({ active: true, step: "hashing", progress: 40 });
       await addHashes(items, (p) => setScan({ active: true, step: "hashing", progress: 40 + p * 25 }), deepScan);
       await analyze(items, "fs");
+      loadTrash();
     } catch (e) {
       setScan({ active: false, step: "ready", progress: 0 });
       if (e.name !== "AbortError") toast.error(t.toasts.scanFailed);
@@ -259,6 +321,8 @@ export default function App() {
     setSelected(new Set());
     setDeleting(false);
     setModalOpen(false);
+    if (deletedCount > 0) setCleanedBytes((c) => c + deletedSize);
+    if (isReal && mode === "trash") loadTrash();
     if (failed > 0) {
       toast.error(t.toasts.deleteFailed);
     } else if (isReal && mode === "trash") {
@@ -278,6 +342,26 @@ export default function App() {
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-5 pb-28 sm:px-6">
         <PrivacyShield t={t} privacyMode={privacyMode} setPrivacyMode={setPrivacyMode} />
 
+        <AnimatePresence>
+          {showReminder && (
+            <motion.div
+              data-testid="reminder-banner"
+              className="flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4"
+              initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+            >
+              <BellRing size={18} className="shrink-0 text-amber-500" />
+              <p className="flex-1 text-sm font-medium text-amber-700 dark:text-amber-400">{t.reminder.overdue(overdueDays)}</p>
+              <button
+                data-testid="reminder-dismiss-button"
+                onClick={() => setReminderDismissed(true)}
+                className="rounded-lg p-1.5 text-amber-500 hover:bg-amber-500/15"
+              >
+                <X size={15} />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <FolderPickerScan
           t={t}
           scan={scan}
@@ -291,8 +375,9 @@ export default function App() {
 
         {files.length > 0 ? (
           <>
-            <StorageHero t={t} stats={stats} aiVerified={aiVerified} />
+            <StorageHero t={t} stats={stats} aiVerified={aiVerified} score={score} cleanedBytes={cleanedBytes} onPdf={handlePdf} />
             <AppBooster t={t} apps={apps} files={files} selected={selected} onBoost={handleBoost} />
+            {isReal && <TrashPanel t={t} trashFiles={trashFiles} onRestore={handleRestore} />}
             <AnalysisTable
               t={t}
               lang={lang}
@@ -314,7 +399,7 @@ export default function App() {
           )
         )}
 
-        <ScanHistory t={t} lang={lang} history={history} />
+        <ScanHistory t={t} lang={lang} history={history} reminderWeeks={reminderWeeks} setReminderWeeks={setReminderWeeks} />
       </main>
 
       <AnimatePresence>
