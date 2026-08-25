@@ -402,6 +402,11 @@ def _thumb_b64(img, max_side=220, q=70):
     return base64.b64encode(buf).decode() if ok else ""
 
 
+def _dhash(gray):
+    small = cv2.resize(gray, (9, 8))
+    return (small[:, 1:] > small[:, :-1]).flatten()
+
+
 def _sweep_old_sessions():
     if not PHOTO_DIR.exists():
         return
@@ -495,8 +500,36 @@ async def photos_analyze(files: List[UploadFile] = File(...)):
             'brightness': round(bright, 1), 'quality': quality,
             'flags': flags, 'duplicate_of': duplicate_of,
             'faces_count': faces_count, 'persons': [], 'main_person': None,
+            'is_best': False, 'sim_group': None, '_dhash': _dhash(gray),
         })
         meta[pid] = {'file': fname}
+
+    # best-shot picker: group near-identical photos (perceptual hash), keep sharpest
+    sim_groups = []
+    for p in photos:
+        placed = False
+        for g in sim_groups:
+            if int(np.count_nonzero(p['_dhash'] != g[0]['_dhash'])) <= 10:
+                g.append(p)
+                placed = True
+                break
+        if not placed:
+            sim_groups.append([p])
+    gnum = 0
+    for g in sim_groups:
+        if len(g) < 2:
+            continue
+        gnum += 1
+        gid = f"sim-{gnum}"
+        best = max(g, key=lambda x: x['sharpness'])
+        for p in g:
+            p['sim_group'] = gid
+            if p is best:
+                p['is_best'] = True
+            elif 'similar' not in p['flags'] and 'duplicate' not in p['flags']:
+                p['flags'].append('similar')
+    for p in photos:
+        del p['_dhash']
 
     clusters = []
     for rec in face_records:
@@ -545,6 +578,7 @@ async def photos_analyze(files: List[UploadFile] = File(...)):
 class ZipRequest(BaseModel):
     session_id: str
     exclude_ids: List[str] = []
+    person_names: dict = {}
 
 
 @api.post("/photos/zip")
@@ -563,7 +597,12 @@ async def photos_zip(req: ZipRequest):
             src = sdir / m['file']
             if not src.exists():
                 continue
-            folder = m['main_person'].replace('person-', 'Person_') if m.get('main_person') else 'Others'
+            mp = m.get('main_person')
+            if mp:
+                custom = re.sub(r'[^\w\u0590-\u05FF \-]', '', req.person_names.get(mp, '')).strip()[:40]
+                folder = custom or mp.replace('person-', 'Person_')
+            else:
+                folder = 'Others'
             zf.writestr(f"CleanIQ_Photos/{folder}/{m['file'].split('__', 1)[1]}", src.read_bytes())
     buf.seek(0)
     return StreamingResponse(buf, media_type='application/zip',

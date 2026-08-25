@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { Images, Users, Download, Loader2, Lock } from "lucide-react";
+import { Images, Users, Download, Loader2, Lock, Pencil, Star } from "lucide-react";
 import { formatBytes } from "../i18n";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -15,6 +15,7 @@ export default function PhotoOrganizer({ t }) {
   const [zipping, setZipping] = useState(false);
   const [deleteSet, setDeleteSet] = useState(new Set());
   const [filter, setFilter] = useState("all");
+  const [personNames, setPersonNames] = useState({});
   const inputRef = useRef(null);
   const tp = t.photos;
 
@@ -32,6 +33,7 @@ export default function PhotoOrganizer({ t }) {
       setSessionId(data.session_id);
       setFacesEnabled(data.faces_enabled);
       setDeleteSet(new Set(data.photos.filter((p) => p.flags.length > 0).map((p) => p.id)));
+      setPersonNames({});
       setFilter("all");
     } catch {
       toast.error(t.toasts.scanFailed);
@@ -53,11 +55,16 @@ export default function PhotoOrganizer({ t }) {
     return photos.filter((p) => p.persons.includes(filter));
   }, [photos, filter]);
 
+  const renamePerson = (id, currentLabel) => {
+    const name = window.prompt(tp.renameTitle, personNames[id] || currentLabel);
+    if (name !== null && name.trim()) setPersonNames((prev) => ({ ...prev, [id]: name.trim() }));
+  };
+
   const handleZip = async () => {
     setZipping(true);
     try {
       const { data } = await axios.post(`${API}/photos/zip`,
-        { session_id: sessionId, exclude_ids: [...deleteSet] },
+        { session_id: sessionId, exclude_ids: [...deleteSet], person_names: personNames },
         { responseType: "blob", timeout: 300000 });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(data);
@@ -123,19 +130,28 @@ export default function PhotoOrganizer({ t }) {
                 {tp.all} ({photos.length})
               </button>
               {persons.map((p) => (
-                <button
-                  key={p.id}
-                  data-testid={`person-filter-${p.id}`}
-                  onClick={() => setFilter(p.id)}
-                  className={`flex items-center gap-1.5 rounded-full py-1 ps-1 pe-3 text-xs font-semibold transition-colors ${filter === p.id ? "bg-violet-600 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`}
-                >
-                  {p.thumb ? (
-                    <img src={`data:image/jpeg;base64,${p.thumb}`} alt="" className="h-6 w-6 rounded-full object-cover" />
-                  ) : (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-500/30"><Users size={12} /></span>
-                  )}
-                  {tp.person(p.index)} ({p.count})
-                </button>
+                <span key={p.id} className="flex items-center">
+                  <button
+                    data-testid={`person-filter-${p.id}`}
+                    onClick={() => setFilter(p.id)}
+                    className={`flex items-center gap-1.5 rounded-s-full py-1 ps-1 pe-2 text-xs font-semibold transition-colors ${filter === p.id ? "bg-violet-600 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`}
+                  >
+                    {p.thumb ? (
+                      <img src={`data:image/jpeg;base64,${p.thumb}`} alt="" className="h-6 w-6 rounded-full object-cover" />
+                    ) : (
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-500/30"><Users size={12} /></span>
+                    )}
+                    {personNames[p.id] || tp.person(p.index)} ({p.count})
+                  </button>
+                  <button
+                    data-testid={`person-rename-${p.id}`}
+                    onClick={() => renamePerson(p.id, tp.person(p.index))}
+                    title={tp.renameTitle}
+                    className={`rounded-e-full py-1.5 pe-2 ps-1 transition-colors ${filter === p.id ? "bg-violet-600 text-violet-200 hover:text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-violet-500"}`}
+                  >
+                    <Pencil size={11} />
+                  </button>
+                </span>
               ))}
               <button
                 data-testid="person-filter-noface"
@@ -175,6 +191,11 @@ export default function PhotoOrganizer({ t }) {
                   >
                     <img src={`data:image/jpeg;base64,${p.thumb}`} alt={p.name} className="aspect-square w-full object-cover" />
                     <div className="absolute top-1 start-1 flex flex-wrap gap-1">
+                      {p.is_best && (
+                        <span className="flex items-center gap-0.5 rounded bg-emerald-500/95 px-1.5 py-0.5 text-[9px] font-bold text-white" data-testid={`best-shot-badge-${p.id}`}>
+                          <Star size={8} fill="white" /> {tp.best}
+                        </span>
+                      )}
                       {p.flags.map((f) => (
                         <span key={f} className="rounded bg-rose-600/90 px-1.5 py-0.5 text-[9px] font-bold text-white">{tp.flags[f]}</span>
                       ))}
