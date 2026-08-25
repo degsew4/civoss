@@ -2,7 +2,7 @@ import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import axios from "axios";
 import { Toaster, toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { Trash2, FolderSearch, BellRing, X } from "lucide-react";
+import { Trash2, FolderSearch, BellRing, X, HardDrive, Images, Mail } from "lucide-react";
 import HeaderNav from "./components/HeaderNav";
 import StorageHero from "./components/StorageHero";
 import FolderPickerScan from "./components/FolderPickerScan";
@@ -13,6 +13,8 @@ import PrivacyShield from "./components/PrivacyShield";
 import AppBooster from "./components/AppBooster";
 import ScanHistory from "./components/ScanHistory";
 import TrashPanel from "./components/TrashPanel";
+import PhotoOrganizer from "./components/PhotoOrganizer";
+import GmailCleaner from "./components/GmailCleaner";
 import printPdfReport from "./reportPdf";
 import { T, formatBytes } from "./i18n";
 import "./App.css";
@@ -50,6 +52,7 @@ async function addHashes(items, onProgress, deep) {
 export default function App() {
   const [lang, setLang] = useState("he");
   const [dark, setDark] = useState(true);
+  const [view, setView] = useState("files");
   const [files, setFiles] = useState([]);
   const [apps, setApps] = useState([]);
   const [aiVerified, setAiVerified] = useState(false);
@@ -342,6 +345,28 @@ export default function App() {
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-5 pb-28 sm:px-6">
         <PrivacyShield t={t} privacyMode={privacyMode} setPrivacyMode={setPrivacyMode} />
 
+        <div className="flex w-fit gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1" data-testid="main-nav-tabs">
+          {[["files", HardDrive], ["photos", Images], ["gmail", Mail]].map(([v, Icon]) => (
+            <button
+              key={v}
+              data-testid={`nav-tab-${v}`}
+              onClick={() => setView(v)}
+              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+                view === v
+                  ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              }`}
+            >
+              <Icon size={15} /> {t.nav[v]}
+            </button>
+          ))}
+        </div>
+
+        {view === "photos" && <PhotoOrganizer t={t} />}
+        {view === "gmail" && <GmailCleaner t={t} />}
+
+        {view === "files" && (
+          <>
         <AnimatePresence>
           {showReminder && (
             <motion.div
@@ -400,6 +425,8 @@ export default function App() {
         )}
 
         <ScanHistory t={t} lang={lang} history={history} reminderWeeks={reminderWeeks} setReminderWeeks={setReminderWeeks} />
+          </>
+        )}
       </main>
 
       <AnimatePresence>

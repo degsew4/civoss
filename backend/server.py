@@ -1,20 +1,28 @@
 import os
+import io
 import re
 import json
 import uuid
 import random
 import asyncio
 import logging
+import hashlib
+import shutil
+import zipfile
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import List, Optional
 
+import cv2
+import numpy as np
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
@@ -358,6 +366,245 @@ def preset_files(preset: str) -> List[FileInput]:
 async def scan_preset(req: PresetRequest):
     files = preset_files(req.preset)
     return await run_pipeline(files, f"preset:{req.preset}")
+
+
+# ---------- Photo Organizer (private, on-server face detection) ----------
+PHOTO_DIR = Path('/tmp/cleaniq_photos')
+MODELS_DIR = ROOT_DIR / 'models'
+_face_models = {}
+
+
+def get_face_models():
+    if 'loaded' not in _face_models:
+        try:
+            _face_models['det'] = cv2.FaceDetectorYN.create(str(MODELS_DIR / 'yunet.onnx'), "", (320, 320), 0.6, 0.3, 500)
+            _face_models['rec'] = cv2.FaceRecognizerSF.create(str(MODELS_DIR / 'sface.onnx'), "")
+            _face_models['loaded'] = True
+        except Exception as e:
+            logger.warning(f"face models unavailable: {e}")
+            _face_models['loaded'] = False
+    return _face_models
+
+
+def _colorfulness(img):
+    b, g, r = img[:, :, 0].astype(float), img[:, :, 1].astype(float), img[:, :, 2].astype(float)
+    rg = np.abs(r - g)
+    yb = np.abs(0.5 * (r + g) - b)
+    return float(np.sqrt(rg.std() ** 2 + yb.std() ** 2) + 0.3 * np.sqrt(rg.mean() ** 2 + yb.mean() ** 2))
+
+
+def _thumb_b64(img, max_side=220, q=70):
+    h, w = img.shape[:2]
+    s = max_side / max(h, w)
+    if s < 1:
+        img = cv2.resize(img, (int(w * s), int(h * s)))
+    ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, q])
+    return base64.b64encode(buf).decode() if ok else ""
+
+
+def _sweep_old_sessions():
+    if not PHOTO_DIR.exists():
+        return
+    cutoff = time.time() - 3600
+    for d in PHOTO_DIR.iterdir():
+        try:
+            if d.is_dir() and d.stat().st_mtime < cutoff:
+                shutil.rmtree(d, ignore_errors=True)
+        except Exception:
+            pass
+
+
+import base64
+
+
+@api.post("/photos/analyze")
+async def photos_analyze(files: List[UploadFile] = File(...)):
+    _sweep_old_sessions()
+    session_id = uuid.uuid4().hex
+    sdir = PHOTO_DIR / session_id
+    sdir.mkdir(parents=True, exist_ok=True)
+    models = get_face_models()
+
+    photos = []
+    face_records = []
+    hashes = {}
+    meta = {}
+
+    for idx, uf in enumerate(files[:60]):
+        data = await uf.read()
+        if not data or len(data) > 25 * 1024 * 1024:
+            continue
+        pid = f"p{idx}"
+        safe_name = re.sub(r'[^\w.\-]', '_', uf.filename or f'{pid}.jpg')
+        fname = f"{pid}__{safe_name}"
+        (sdir / fname).write_bytes(data)
+
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            continue
+        h, w = img.shape[:2]
+        scale = 1000 / max(h, w)
+        if scale < 1:
+            img = cv2.resize(img, (int(w * scale), int(h * scale)))
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+        sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        bright = float(gray.mean())
+        contrast = float(gray.std())
+        color = _colorfulness(img)
+
+        md5 = hashlib.md5(data).hexdigest()
+        duplicate_of = hashes.get(md5)
+        hashes.setdefault(md5, pid)
+
+        flags = []
+        if duplicate_of:
+            flags.append('duplicate')
+        if sharp < 45:
+            flags.append('blurry')
+        if bright < 50:
+            flags.append('dark')
+        elif bright > 205:
+            flags.append('bright')
+
+        quality = round((0.4 * min(1, sharp / 300) + 0.3 * (1 - min(1, abs(bright - 125) / 125))
+                         + 0.15 * min(1, contrast / 64) + 0.15 * min(1, color / 80)) * 100)
+
+        faces_count = 0
+        if models.get('loaded'):
+            try:
+                ih, iw = img.shape[:2]
+                models['det'].setInputSize((iw, ih))
+                _, dets = models['det'].detect(img)
+                if dets is not None:
+                    for face in dets:
+                        x, y, fw, fh = [max(0, int(v)) for v in face[:4]]
+                        if fw < 24 or fh < 24:
+                            continue
+                        emb = models['rec'].feature(models['rec'].alignCrop(img, face)).flatten()
+                        crop = img[y:min(ih, y + fh), x:min(iw, x + fw)]
+                        face_records.append({'pid': pid, 'emb': emb, 'area': fw * fh,
+                                             'crop': _thumb_b64(crop, 80, 65) if crop.size else ""})
+                        faces_count += 1
+            except Exception as e:
+                logger.warning(f"face detect failed on {fname}: {e}")
+
+        photos.append({
+            'id': pid, 'name': safe_name, 'size': len(data),
+            'thumb': _thumb_b64(img), 'sharpness': round(sharp, 1),
+            'brightness': round(bright, 1), 'quality': quality,
+            'flags': flags, 'duplicate_of': duplicate_of,
+            'faces_count': faces_count, 'persons': [], 'main_person': None,
+        })
+        meta[pid] = {'file': fname}
+
+    clusters = []
+    for rec in face_records:
+        emb = rec['emb']
+        best_i, best_s = -1, 0.0
+        for i, c in enumerate(clusters):
+            s = float(np.dot(emb, c['centroid']) / (np.linalg.norm(emb) * np.linalg.norm(c['centroid']) + 1e-9))
+            if s > best_s:
+                best_s, best_i = s, i
+        if best_i >= 0 and best_s >= 0.40:
+            c = clusters[best_i]
+            c['embs'].append(emb)
+            c['centroid'] = np.mean(c['embs'], axis=0)
+        else:
+            clusters.append({'embs': [emb], 'centroid': emb, 'thumb': rec['crop']})
+            best_i = len(clusters) - 1
+        rec['cluster'] = best_i
+
+    by_pid = {p['id']: p for p in photos}
+    best_area = {}
+    for rec in face_records:
+        p = by_pid.get(rec['pid'])
+        if not p:
+            continue
+        cid = f"person-{rec['cluster'] + 1}"
+        if cid not in p['persons']:
+            p['persons'].append(cid)
+        if rec['area'] > best_area.get(rec['pid'], 0):
+            best_area[rec['pid']] = rec['area']
+            p['main_person'] = cid
+
+    persons = []
+    for i, c in enumerate(clusters):
+        cid = f"person-{i + 1}"
+        count = sum(1 for p in photos if cid in p['persons'])
+        persons.append({'id': cid, 'index': i + 1, 'count': count, 'thumb': c['thumb']})
+
+    for p in photos:
+        meta[p['id']].update({'main_person': p['main_person'], 'flags': p['flags']})
+    (sdir / 'meta.json').write_text(json.dumps(meta))
+
+    return {'session_id': session_id, 'photos': photos, 'persons': persons,
+            'faces_enabled': bool(models.get('loaded'))}
+
+
+class ZipRequest(BaseModel):
+    session_id: str
+    exclude_ids: List[str] = []
+
+
+@api.post("/photos/zip")
+async def photos_zip(req: ZipRequest):
+    sdir = PHOTO_DIR / re.sub(r'[^a-f0-9]', '', req.session_id)
+    meta_path = sdir / 'meta.json'
+    if not meta_path.exists():
+        raise HTTPException(status_code=404, detail="session not found")
+    meta = json.loads(meta_path.read_text())
+    exclude = set(req.exclude_ids)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for pid, m in meta.items():
+            if pid in exclude:
+                continue
+            src = sdir / m['file']
+            if not src.exists():
+                continue
+            folder = m['main_person'].replace('person-', 'Person_') if m.get('main_person') else 'Others'
+            zf.writestr(f"CleanIQ_Photos/{folder}/{m['file'].split('__', 1)[1]}", src.read_bytes())
+    buf.seek(0)
+    return StreamingResponse(buf, media_type='application/zip',
+                             headers={'Content-Disposition': 'attachment; filename="cleaniq-photos.zip"'})
+
+
+# ---------- Gmail demo ----------
+GMAIL_SENDERS = {
+    'promotions': [('AliExpress Deals', 'מבצע ענק! עד 70% הנחה לזמן מוגבל'), ('Booking.com', 'Weekend deals just for you'),
+                   ('Groupon', 'קופונים חמים לסוף השבוע'), ('SHEIN', 'New arrivals - extra 20% off'),
+                   ('Wolt Promos', 'משלוח חינם היום בלבד!'), ('eBay Deals', 'Daily deals you cannot miss')],
+    'spam': [('lottery-winner.biz', 'You WON $1,000,000 - claim NOW!!!'), ('crypto-x100.io', 'הזדמנות השקעה של פעם בחיים'),
+             ('unknown-sender.ru', 'Urgent: verify your account'), ('free-iphone.net', 'זכית באייפון 17 - לחץ כאן')],
+    'newsletters': [('TechCrunch', 'This week in tech'), ('Ynet עדכונים', 'תקציר החדשות היומי'),
+                    ('Medium Digest', 'Stories picked for you'), ('Calcalist', 'ניוזלטר שוק ההון')],
+    'social': [('Facebook', 'יש לך 5 התראות חדשות'), ('Instagram', 'someone liked your photo'),
+               ('LinkedIn', 'You appeared in 12 searches'), ('TikTok', 'סרטונים חדשים בשבילך')],
+    'important': [('הבנק שלך', 'אישור העברה בנקאית'), ('Google Security', 'New sign-in on your device'),
+                  ('קופת חולים', 'תזכורת לתור'), ('העבודה', 'סיכום פגישה - נא לאשר')],
+}
+
+
+@api.get("/gmail/demo")
+async def gmail_demo():
+    rnd = random.Random(7)
+    counts = {'promotions': 26, 'spam': 14, 'newsletters': 11, 'social': 9, 'important': 5}
+    emails = []
+    i = 0
+    for cat, n in counts.items():
+        pool = GMAIL_SENDERS[cat]
+        for j in range(n):
+            sender, subject = pool[j % len(pool)]
+            emails.append({
+                'id': f'm{i}', 'category': cat, 'sender': sender,
+                'subject': subject if j < len(pool) else f"{subject} ({j})",
+                'size': rnd.randint(8_000, 2_500_000),
+                'days_ago': rnd.randint(0, 180),
+            })
+            i += 1
+    rnd.shuffle(emails)
+    return {'emails': emails}
 
 
 app.include_router(api)

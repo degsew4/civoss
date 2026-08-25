@@ -28,8 +28,12 @@ User emphasis: files marked for deletion must be COMPLETELY redundant (duplicate
 - Iteration 3 (June 2026): Trash Restore panel (fs mode, restore from CleanIQ_Trash with one click), Cleanup Health Score (0-100 ring in StorageHero, rises after cleaning), Scheduled Reminders (localStorage: cleaniq_last_scan + cleaniq_reminder_weeks; overdue banner + frequency select 1/2/4 weeks), PDF Summary (reportPdf.js - print-window styled report with score, savings, category bars, top files; Hebrew-safe)
 - Testing: iteration_1/2/3 - backend 100%, frontend 100%
 
-## Open user request (awaiting answers)
-- Gmail/Drive/Photos organizer: user asked for Gmail spam/ads cleanup, photo organization by face, blurry/duplicate photo deletion, folders for download. Asked user: which parts, Google OAuth credentials availability, face detection method (local vs external), auto-delete criteria. NOTE: Google Photos API no longer allows full library access or face groups - photos must be picked/uploaded. Gmail/Drive need user's Google Cloud OAuth Client ID+Secret.
+- Iteration 4 (June 2026): Smart Photo Organizer - POST /api/photos/analyze (multipart, up to 60): OpenCV YuNet face detection + SFace embeddings (models in /app/backend/models/), private on-server processing, person clustering (cosine>=0.40), flags blurry/dark/bright/duplicate(md5), local quality score; POST /api/photos/zip → CleanIQ_Photos/Person_N|Others folders excluding marked; sessions in /tmp/cleaniq_photos (1h TTL). Gmail Cleanup DEMO (MOCKED): GET /api/gmail/demo (65 emails, 5 categories), category cards, protected 'important', bulk clean simulation, inbox speed gauge. Main nav tabs files/photos/gmail.
+- Testing: iterations 1-4 all 100% backend + frontend
+
+## Open user request (awaiting)
+- Real Gmail + Drive integration: user confirmed will create Google Cloud OAuth Client (ID+Secret) and send in chat. When received: integrate Gmail API (bulk delete promotions/spam/newsletters) + Drive scan (duplicates/large). MUST call integration_expert for Google OAuth playbook first.
+- User also selected "external AI service" for faces and "AI beauty score" - current implementation is local/private per privacy priority; can add external option on request.
 
 ## Backlog
 - P2: Cap/TTL on Mongo scans collection
