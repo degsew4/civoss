@@ -1,0 +1,28 @@
+{
+  "summary": "Full backend + frontend testing of CleanIQ AI complete. All 6 pytest cases passed (health, /api/analyze mixed-type classification, /api/scan-preset for all 4 presets). Frontend UI flows validated end-to-end: RTL Hebrew default, language toggle to LTR/en, theme toggle, downloads preset scan showing storage hero + analysis table with AI-verified badge, tab filters (all/temp/duplicate/old/large), search filter, protected checkboxes disabled, select-all-safe, bulk action bar, delete confirmation modal (simulated note, cancel + confirm removing rows), file details drawer with AI reason.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "StorageHero pie chart", "issues": ["Recharts console warning: 'The width(-1) and height(-1) of chart should be greater than 0' - container size not properly set on first paint; cosmetic, chart still renders after data loads."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Optional: fix Recharts ResponsiveContainer warning in StorageHero by giving it an explicit min height or aspect ratio.",
+    "Note (not a bug, worth documenting): In `downloads` preset the three ChromeSetup*.exe duplicates are classified as system/protected (because .exe is in PROTECTED_EXTS) rather than duplicate/safe. This is by design (safety-first), but the AI never recommends deleting duplicate installers. If product intent is to allow deleting duplicate installer copies, reorder classify_rules so duplicate hash match takes precedence over PROTECTED_EXTS when the file is a duplicate copy (dup[1] is True)."
+  ],
+  "critical_code_review_comments": [
+    "server.py classify_rules: protected-extension check runs BEFORE duplicate check, so exact-duplicate .exe/.dll/etc. copies are never surfaced as safe-to-delete duplicates. Consider handling duplicate copies before extension protection.",
+    "server.py ai_review: uses model 'gpt-5.4-mini' via emergentintegrations - working correctly in this env; ai_verified=true was returned by all preset scans.",
+    "App.js handleDelete: `if (failed > 0) toast.error` is followed unconditionally by `toast.success`, so a partial-failure real delete shows both an error and a success toast simultaneously. Should be else-if for real mode.",
+    "preset_files photo_duplicates: sets `files[-2].hash = h` AFTER already appending both files without hash on the first item of the pair - the Camera copy gets hash assigned but only in second-half of loop; verify duplicate grouping is as intended (works currently because Backup copy also has same hash h)."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None persisted; test uses ephemeral payloads and preset scans that only log scan history to Mongo scans collection.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend test file is at /app/backend/tests/backend_test.py using pytest; run via `pytest /app/backend/tests/ -v`. Frontend URL from REACT_APP_BACKEND_URL. Preset scans include ~15s of AI latency (gpt-5.4-mini via emergentintegrations, EMERGENT_LLM_KEY set). Real folder picking (showDirectoryPicker) cannot be tested headlessly."
+}

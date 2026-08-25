@@ -1,0 +1,239 @@
+{
+  "application_name": "CleanIQ AI - סייר ובורר קבצים חכם",
+  "app_type": "dashboard",
+  "language_support": {
+    "primary": "he",
+    "direction": "rtl",
+    "secondary": "en",
+    "toggle_mechanism": "Language state switch with full RTL/LTR document direction update and dynamic string localization"
+  },
+  "emotional_archetype": {
+    "name": "Swiss Precision & Tactical Trust",
+    "vibe": "Command-center accuracy, high safety assurance, effortless clarity, zero anxiety",
+    "justification": "Deleting files on a computer creates high anxiety. The design uses crisp borders, clear status badges, transparent AI safety calculations, and structured data tables to foster total trust and precision."
+  },
+  "typography": {
+    "heading_font": "Rubik, sans-serif",
+    "body_font": "Heebo, sans-serif",
+    "mono_font": "JetBrains Mono, monospace",
+    "hebrew_font_family": "Rubik, Heebo, sans-serif",
+    "google_fonts_import": "https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Rubik:wght@400;500;600;700;800&display=swap",
+    "hierarchy": {
+      "h1": "text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight",
+      "h2": "text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight",
+      "h3": "text-lg sm:text-xl font-semibold",
+      "h4": "text-base sm:text-lg font-medium",
+      "body": "text-sm sm:text-base font-normal leading-relaxed",
+      "caption": "text-xs font-medium tracking-wide uppercase",
+      "code": "font-mono text-xs sm:text-sm bg-muted/50 px-1.5 py-0.5 rounded"
+    }
+  },
+  "color_system": {
+    "theme_mode": "dark_and_light_toggle",
+    "light_mode": {
+      "background": "#F8FAFC",
+      "card_surface": "#FFFFFF",
+      "card_border": "#E2E8F0",
+      "text_primary": "#0F172A",
+      "text_secondary": "#475569",
+      "text_muted": "#64748B",
+      "brand_primary": "#2563EB",
+      "brand_primary_hover": "#1D4ED8",
+      "brand_primary_light": "#EFF6FF",
+      "accent_glow": "#3B82F6"
+    },
+    "dark_mode": {
+      "background": "#090D16",
+      "card_surface": "#111827",
+      "card_border": "#1F2937",
+      "text_primary": "#F9FAFB",
+      "text_secondary": "#9CA3AF",
+      "text_muted": "#6B7280",
+      "brand_primary": "#3B82F6",
+      "brand_primary_hover": "#60A5FA",
+      "brand_primary_light": "rgba(59, 130, 246, 0.12)",
+      "accent_glow": "#60A5FA"
+    },
+    "safety_colors": {
+      "safe_to_delete": {
+        "badge_bg": "bg-emerald-500/10 dark:bg-emerald-500/20",
+        "badge_text": "text-emerald-700 dark:text-emerald-400",
+        "border": "border-emerald-500/30",
+        "icon_color": "#10B981",
+        "label_hebrew": "בטוח למחיקה (100%)",
+        "label_english": "Safe to Delete (100%)"
+      },
+      "caution": {
+        "badge_bg": "bg-amber-500/10 dark:bg-amber-500/20",
+        "badge_text": "text-amber-700 dark:text-amber-400",
+        "border": "border-amber-500/30",
+        "icon_color": "#F59E0B",
+        "label_hebrew": "נדרשת סקירה (זהירות)",
+        "label_english": "Review Required (Caution)"
+      },
+      "do_not_delete": {
+        "badge_bg": "bg-rose-500/10 dark:bg-rose-500/20",
+        "badge_text": "text-rose-700 dark:text-rose-400",
+        "border": "border-rose-500/30",
+        "icon_color": "#EF4444",
+        "label_hebrew": "שמור - אל תמחק!",
+        "label_english": "System / Protected (Do Not Delete)"
+      }
+    },
+    "category_colors": {
+      "temp_files": "#3B82F6",
+      "duplicates": "#8B5CF6",
+      "old_files": "#F59E0B",
+      "large_files": "#EC4899",
+      "system_cache": "#06B6D4"
+    }
+  },
+  "layout_architecture": {
+    "type": "High Density Dashboard",
+    "structure": [
+      {
+        "section": "Header & Command Bar",
+        "components": [
+          "App Logo with status dot",
+          "Directory Path Selector / Search Bar",
+          "Language Switcher (עברית / English)",
+          "Theme Toggle (Light / Dark)",
+          "Quick System Health Indicator"
+        ]
+      },
+      {
+        "section": "Storage Overview Bento Grid",
+        "components": [
+          "Reclaimable Space Hero Card (Large metric with action CTA)",
+          "Category Storage Breakdown Chart (Recharts Donut / Bar)",
+          "Safety Level Ratio Card (Safe vs Caution breakdown)",
+          "Scan Quick Stats (Total files scanned, scan speed, clean dry-run toggle)"
+        ]
+      },
+      {
+        "section": "Folder Picker & Scan Controller",
+        "components": [
+          "Drag & drop local folder zone or sample system preset loader",
+          "Scan depth options (Quick scan, Deep scan, Duplicates hashing)",
+          "Progress bar with animated step indicator (Scanning -> Analyzing hash -> AI Safety Evaluation -> Ready)"
+        ]
+      },
+      {
+        "section": "AI Analysis Results & File Selector",
+        "components": [
+          "Category Tabs (All, Temp, Duplicates, Old, Large)",
+          "Search & Filter toolbar (Filter by safety score, file size, extension)",
+          "Data Table with select checkboxes, duplicate comparison preview, file path, size, safety badge, AI rationale breakdown",
+          "Side Drawer for file preview and duplicate side-by-side view"
+        ]
+      },
+      {
+        "section": "Sticky Action & Confirmation Bar",
+        "components": [
+          "Selected files counter & total reclaimable GB calculation",
+          "Bulk Action buttons: 'Move to Trash' (Safe), 'Permanent Delete' (Danger)",
+          "Safety Safeguard Check: Requires confirmation modal with safety summary"
+        ]
+      }
+    ]
+  },
+  "component_structure": {
+    "file_extension": ".js",
+    "components": [
+      {
+        "name": "HeaderNav",
+        "path": "src/components/HeaderNav.js",
+        "description": "Navigation bar containing brand identity, RTL/LTR toggle, theme toggle, and dry-run safety badge"
+      },
+      {
+        "name": "StorageHero",
+        "path": "src/components/StorageHero.js",
+        "description": "Dashboard hero cards showing reclaimable space, disk usage ring, and category breakdown chart using Recharts"
+      },
+      {
+        "name": "FolderPickerScan",
+        "path": "src/components/FolderPickerScan.js",
+        "description": "Folder selection dropzone, system preset options, scan progress indicator with real-time steps"
+      },
+      {
+        "name": "AnalysisTable",
+        "path": "src/components/AnalysisTable.js",
+        "description": "High density table listing files with checkboxes, file icons, safety badges, size, age, duplicate indicators"
+      },
+      {
+        "name": "FileDetailsDrawer",
+        "path": "src/components/FileDetailsDrawer.js",
+        "description": "Slide-over drawer for inspecting selected file, AI safety reasoning breakdown, duplicate comparisons, and hash match"
+      },
+      {
+        "name": "DeleteConfirmationModal",
+        "path": "src/components/DeleteConfirmationModal.js",
+        "description": "RTL-friendly dialog window warning user before file deletion with backup options and clear safety score list"
+      },
+      {
+        "name": "SafetyBadge",
+        "path": "src/components/SafetyBadge.js",
+        "description": "Reusable color-coded pill showing Safe / Caution / Do Not Delete score"
+      }
+    ]
+  },
+  "motion_and_interactions": {
+    "library": "framer-motion",
+    "patterns": [
+      {
+        "context": "Scan Progress",
+        "effect": "Animated progress bar with pulsing pulse ring on active scanning step"
+      },
+      {
+        "context": "File Selection",
+        "effect": "Sticky floating bottom bar slides up smoothly when items > 0"
+      },
+      {
+        "context": "Table Hover",
+        "effect": "Subtle background transition (`transition-colors duration-150`) with direct action buttons appearing"
+      },
+      {
+        "context": "File Drawer",
+        "effect": "Slide in from start edge (right in RTL, left in LTR)"
+      }
+    ]
+  },
+  "rtl_implementation_rules": {
+    "direction_attribute": "Set dir='rtl' on document root or top app container when language is Hebrew, dir='ltr' when English",
+    "flex_and_grid": "Use logical Tailwind properties or clear space utilities (ms-*, me-*, start-0, end-0, text-start, text-end)",
+    "icons_reversal": "Chevron and arrow icons should reverse direction when switching between RTL and LTR",
+    "table_alignment": "Align text to right for Hebrew text, maintain LTR for file paths and technical code"
+  },
+  "instructions_to_main_agent": {
+    "critical_requirements": [
+      "Ensure the entire application is completely functional out of the box with realistic mock file scanning and preset datasets so the user can immediately test folder scanning, duplicate finding, and AI analysis.",
+      "Implement language toggle switch in top header: Hebrew (עברית - default RTL) and English (LTR). Ensure all strings, table headers, safety tooltips, and confirmation modals reflect the active language.",
+      "Support both Dark and Light theme toggle smoothly using Tailwind class-based dark mode.",
+      "All interactive elements (buttons, checkboxes, tabs, inputs, modals, table rows) MUST include clear `data-testid` attributes.",
+      "Safety score feature MUST be visually highlighted: Safe to Delete (Green), Caution (Amber), Do Not Delete (Red). Provide clear AI reasoning for every file.",
+      "Provide pre-configured simulated scan paths (e.g., Downloads, C:/Windows/Temp, Mac Cache, Photo Duplicates) so users can click 'Scan' without needing real filesystem access if browser blocks file handles.",
+      "Include a Recharts storage chart (donut chart or stacked progress bar) for visual category breakdown.",
+      "Ensure bulk actions have a safeguards dialog requiring explicit confirmation before deleting files."
+    ],
+    "test_id_conventions": {
+      "language_toggle": "language-toggle-button",
+      "theme_toggle": "theme-toggle-button",
+      "folder_picker_input": "folder-picker-input",
+      "start_scan_button": "start-scan-button",
+      "preset_scan_button": "preset-scan-button",
+      "scan_progress_bar": "scan-progress-bar",
+      "tab_filter_all": "tab-filter-all",
+      "tab_filter_temp": "tab-filter-temp",
+      "tab_filter_duplicates": "tab-filter-duplicates",
+      "tab_filter_old": "tab-filter-old",
+      "tab_filter_large": "tab-filter-large",
+      "file_select_checkbox": "file-select-checkbox-",
+      "select_all_checkbox": "select-all-checkbox",
+      "bulk_delete_button": "bulk-delete-button",
+      "confirm_delete_button": "confirm-delete-button",
+      "cancel_delete_button": "cancel-delete-button",
+      "file_details_trigger": "file-details-trigger-",
+      "safety_score_badge": "safety-score-badge-"
+    }
+  }
+}
