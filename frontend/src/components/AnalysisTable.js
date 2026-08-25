@@ -1,11 +1,11 @@
 import { useState, useMemo } from "react";
-import { Search, Info, FileText, Copy } from "lucide-react";
+import { Search, Info, FileText, Copy, FileDown } from "lucide-react";
 import SafetyBadge from "./SafetyBadge";
 import { formatBytes, CATEGORY_COLORS } from "../i18n";
 
 const TABS = ["all", "temp", "duplicate", "old", "large"];
 
-export default function AnalysisTable({ t, lang, files, selected, toggleSelect, toggleSelectAllSafe, openDetails }) {
+export default function AnalysisTable({ t, lang, files, selected, toggleSelect, toggleSelectAllSafe, openDetails, onExport }) {
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
 
@@ -67,6 +67,13 @@ export default function AnalysisTable({ t, lang, files, selected, toggleSelect, 
           />
           {t.selectAllSafe}
         </label>
+        <button
+          data-testid="export-csv-button"
+          onClick={onExport}
+          className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors hover:border-blue-400 hover:text-blue-500"
+        >
+          <FileDown size={13} /> {t.exportCsv}
+        </button>
       </div>
 
       <div className="max-h-[520px] overflow-auto">

@@ -67,6 +67,7 @@ class AnalyzeRequest(BaseModel):
     files: List[FileInput]
     source: str = "local"
     language: str = "he"
+    privacy_mode: bool = True
 
 
 class AnalyzedFile(BaseModel):
@@ -151,14 +152,18 @@ def classify_rules(files: List[FileInput]):
     return results
 
 
-async def ai_review(results: List[AnalyzedFile]):
+async def ai_review(results: List[AnalyzedFile], privacy_mode: bool = True):
     candidates = [r for r in results if r.category in ('temp', 'duplicate', 'old', 'large')][:120]
     if not candidates:
         return
     payload = [{
-        'id': r.id, 'name': r.name, 'path': r.path, 'size': r.size,
+        'id': r.id,
+        'name': f'<redacted>{r.extension}' if privacy_mode else r.name,
+        'path': '<redacted>' if privacy_mode else r.path,
+        'size': r.size,
         'modified': r.modified, 'category': r.category, 'pre_safety': r.safety,
         'is_duplicate_copy': r.category == 'duplicate',
+        'in_temp_or_cache_dir': bool(TEMP_DIR_PAT.search(r.path)),
     } for r in candidates]
 
     chat = LlmChat(
@@ -199,11 +204,43 @@ async def ai_review(results: List[AnalyzedFile]):
         r.ai_verified = True
 
 
-async def run_pipeline(files: List[FileInput], source: str):
+def detect_apps(results: List[AnalyzedFile]):
+    apps = {}
+    for r in results:
+        if r.category != 'temp' or r.safety != 'safe':
+            continue
+        segs = re.split(r'[/\\]', r.path)
+        low = [s.lower() for s in segs]
+        name = None
+        for i, s in enumerate(low):
+            if s in ('caches', 'cache', '.cache') and i + 1 < len(segs) - 1:
+                name = segs[i + 1]
+                break
+            if s in ('temp', 'tmp', 'logs', 'log'):
+                name = 'System Temp'
+                break
+        if not name:
+            name = 'System Temp'
+        if '.' in name and re.match(r'^[a-z]{2,3}\.', name.lower()):
+            parts = name.split('.')
+            last = parts[-1].lower()
+            pick = parts[-2] if last in ('client', 'desktop', 'app', 'xos', 'macos', 'win') and len(parts) >= 3 else parts[-1]
+            name = pick.capitalize()
+        a = apps.setdefault(name, {'app': name, 'files': 0, 'size': 0, 'file_ids': []})
+        a['files'] += 1
+        a['size'] += r.size
+        a['file_ids'].append(r.id)
+    out = sorted(apps.values(), key=lambda x: -x['size'])[:12]
+    for a in out:
+        a['impact'] = 'high' if a['size'] > 200 * 1024 * 1024 else 'medium' if a['size'] > 20 * 1024 * 1024 else 'low'
+    return out
+
+
+async def run_pipeline(files: List[FileInput], source: str, privacy_mode: bool = True):
     results = classify_rules(files)
     ai_ok = False
     try:
-        await ai_review(results)
+        await ai_review(results, privacy_mode)
         ai_ok = True
     except Exception as e:
         logger.warning(f"AI review failed, using rule-based analysis: {e}")
@@ -220,6 +257,7 @@ async def run_pipeline(files: List[FileInput], source: str):
         logger.warning(f"scan history save failed: {e}")
 
     return {'files': [r.model_dump() for r in results], 'ai_verified': ai_ok,
+            'apps': detect_apps(results),
             'stats': {'total_files': len(results), 'total_size': total, 'reclaimable': reclaimable}}
 
 
@@ -228,9 +266,15 @@ async def health():
     return {"status": "ok", "app": "CleanIQ AI"}
 
 
+@api.get("/scans")
+async def get_scans():
+    docs = await db.scans.find({}, {'_id': 0}).sort('created_at', -1).to_list(20)
+    return {'scans': docs}
+
+
 @api.post("/analyze")
 async def analyze(req: AnalyzeRequest):
-    return await run_pipeline(req.files[:3000], req.source)
+    return await run_pipeline(req.files[:3000], req.source, req.privacy_mode)
 
 
 def _mk(name, path, size, days_ago, h=None):
@@ -274,6 +318,27 @@ def preset_files(preset: str) -> List[FileInput]:
             _mk('.DS_Store', 'Documents/.DS_Store', 12_000, 40),
             _mk('sleepimage', 'private/var/vm/sleepimage', 2_100_000_000, 20),
             _mk('com.apple.loginitems.plist', 'Library/Preferences/com.apple.loginitems.plist', 8_000, 300),
+        ]
+    elif preset == 'app_booster':
+        boost_apps = [
+            ('com.google.Chrome', 480_000_000, 6),
+            ('com.adobe.Photoshop', 310_000_000, 4),
+            ('us.zoom.xos', 145_000_000, 3),
+            ('com.spotify.client', 95_000_000, 5),
+            ('org.telegram.desktop', 62_000_000, 4),
+            ('com.whatsapp.WhatsApp', 28_000_000, 3),
+        ]
+        for bundle, total_sz, n in boost_apps:
+            for j in range(n):
+                files.append(_mk(f'cache_{j}.cache', f'Library/Caches/{bundle}/cache_{j}.cache',
+                                 total_sz // n, rnd.randint(5, 120)))
+        for i in range(8):
+            files.append(_mk(f'tmp{rnd.randint(1000,9999)}.tmp', f'AppData/Local/Temp/tmp_b{i}.tmp',
+                             rnd.randint(500_000, 40_000_000), rnd.randint(3, 90)))
+        files += [
+            _mk('old_app_leftover.log', 'AppData/Local/UninstalledApp/logs/old_app_leftover.log', 88_000_000, 400),
+            _mk('crash_report.dmp', 'Library/Logs/DiagnosticReports/crash_report.dmp', 120_000_000, 60),
+            _mk('project_notes.docx', 'Documents/project_notes.docx', 250_000, 10),
         ]
     else:  # photo_duplicates
         for i in range(1, 7):

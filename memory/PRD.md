@@ -22,11 +22,11 @@ User emphasis: files marked for deletion must be COMPLETELY redundant (duplicate
 
 ## Implemented (June 2026)
 - Full MVP: scan (3 modes), AI safety analysis, category tabs + search, safety badges (safe/caution/protected), protected files unselectable, bulk delete with confirmation modal + caution warnings, storage stats hero, details drawer with AI reason + duplicate group view, he/en + dark/light
-- Testing: iteration_1 - backend 100%, frontend 100% (pytest at /app/backend/tests/backend_test.py)
+- Iteration 2: Privacy Shield (contents never leave device; anonymize toggle default ON redacts names/paths from AI - privacy_mode param), App Booster (per-app cache grouping via detect_apps, impact tiers, one-click select, app_booster preset), Scan History (GET /api/scans + ScanHistory.js), Deep duplicate scan toggle (full-file client hashing), CSV report export (BOM, he/en), Trash-instead-of-delete (fs mode moves files to CleanIQ_Trash folder, skipped in rescans)
+- Testing: iteration_1 & iteration_2 - backend 100%, frontend 100% (pytest at /app/backend/tests/)
 
 ## Backlog
-- P1: Scan history view (data already saved in Mongo)
-- P1: Export report (CSV) of recommendations
-- P2: "Move to trash" folder option instead of permanent delete (fs mode)
-- P2: Full-file hashing option (deep scan) for absolute duplicate certainty
+- P2: Cap/TTL on Mongo scans collection
+- P2: Trash restore UI (browse CleanIQ_Trash and restore files)
 - P2: Electron desktop wrapper for full-disk scanning
+- P2: Robust app-name detection for direct files inside cache dirs

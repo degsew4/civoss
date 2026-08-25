@@ -1,11 +1,11 @@
 import { useRef } from "react";
-import { FolderOpen, FolderSearch, Download, MonitorCog, Apple, Images, Loader2 } from "lucide-react";
+import { FolderOpen, FolderSearch, Download, MonitorCog, Apple, Images, Zap, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 
-const PRESET_ICONS = { downloads: Download, windows_temp: MonitorCog, mac_cache: Apple, photo_duplicates: Images };
+const PRESET_ICONS = { downloads: Download, windows_temp: MonitorCog, mac_cache: Apple, photo_duplicates: Images, app_booster: Zap };
 const STEP_ORDER = ["scanning", "hashing", "ai", "ready"];
 
-export default function FolderPickerScan({ t, scan, canFS, onPickFolder, onInputFiles, onPreset }) {
+export default function FolderPickerScan({ t, scan, canFS, deepScan, setDeepScan, onPickFolder, onInputFiles, onPreset }) {
   const inputRef = useRef(null);
 
   if (scan.active) {
@@ -36,7 +36,7 @@ export default function FolderPickerScan({ t, scan, canFS, onPickFolder, onInput
 
   return (
     <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5" data-testid="folder-picker-section">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <div className="flex-1">
           <button
             data-testid="start-scan-button"
@@ -51,15 +51,27 @@ export default function FolderPickerScan({ t, scan, canFS, onPickFolder, onInput
               <p className="text-xs text-slate-500 dark:text-slate-400">{t.pickFolderDesc}</p>
             </div>
           </button>
-          {canFS && (
-            <button
-              data-testid="folder-input-fallback-button"
-              onClick={() => inputRef.current?.click()}
-              className="mt-2 flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-blue-500 transition-colors"
-            >
-              <FolderSearch size={13} /> {t.inputFallback}
-            </button>
-          )}
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {canFS && (
+              <button
+                data-testid="folder-input-fallback-button"
+                onClick={() => inputRef.current?.click()}
+                className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-blue-500 transition-colors"
+              >
+                <FolderSearch size={13} /> {t.inputFallback}
+              </button>
+            )}
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-500" title={t.deepScan.desc}>
+              <input
+                data-testid="deep-scan-toggle"
+                type="checkbox"
+                checked={deepScan}
+                onChange={(e) => setDeepScan(e.target.checked)}
+                className="h-3.5 w-3.5 accent-blue-600"
+              />
+              {t.deepScan.label}
+            </label>
+          </div>
           <input
             ref={inputRef}
             data-testid="folder-picker-input"

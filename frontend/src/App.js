@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useEffect } from "react";
+import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import axios from "axios";
 import { Toaster, toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,11 +9,14 @@ import FolderPickerScan from "./components/FolderPickerScan";
 import AnalysisTable from "./components/AnalysisTable";
 import FileDetailsDrawer from "./components/FileDetailsDrawer";
 import DeleteConfirmationModal from "./components/DeleteConfirmationModal";
+import PrivacyShield from "./components/PrivacyShield";
+import AppBooster from "./components/AppBooster";
+import ScanHistory from "./components/ScanHistory";
 import { T, formatBytes } from "./i18n";
 import "./App.css";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
-const SKIP_DIRS = new Set(["node_modules", ".git", "system32", "$recycle.bin", "windows"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "system32", "$recycle.bin", "windows", "cleaniq_trash"]);
 const MAX_FILES = 2000;
 
 const ext = (name) => {
@@ -21,23 +24,24 @@ const ext = (name) => {
   return i > 0 ? name.slice(i).toLowerCase() : "";
 };
 
-async function hashSlice(file) {
-  const buf = await file.slice(0, 262144).arrayBuffer();
+async function hashSlice(file, deep) {
+  const blob = deep ? file : file.slice(0, 262144);
+  const buf = await blob.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buf);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") + "_" + file.size;
 }
 
-async function addHashes(items, onProgress) {
+async function addHashes(items, onProgress, deep) {
   const bySize = {};
   items.forEach((it) => { if (it.size > 0) (bySize[it.size] = bySize[it.size] || []).push(it); });
   const candidates = Object.values(bySize).filter((g) => g.length > 1).flat();
   let done = 0;
   for (const it of candidates) {
     if (it._file) {
-      try { it.hash = await hashSlice(it._file); } catch {}
+      try { it.hash = await hashSlice(it._file, deep); } catch {}
     }
     done++;
-    if (done % 10 === 0) onProgress(done / candidates.length);
+    if (done % 5 === 0) onProgress(done / candidates.length);
   }
 }
 
@@ -45,7 +49,11 @@ export default function App() {
   const [lang, setLang] = useState("he");
   const [dark, setDark] = useState(true);
   const [files, setFiles] = useState([]);
+  const [apps, setApps] = useState([]);
   const [aiVerified, setAiVerified] = useState(false);
+  const [privacyMode, setPrivacyMode] = useState(true);
+  const [deepScan, setDeepScan] = useState(false);
+  const [history, setHistory] = useState([]);
   const [scan, setScan] = useState({ active: false, step: "scanning", progress: 0 });
   const [selected, setSelected] = useState(new Set());
   const [drawerFile, setDrawerFile] = useState(null);
@@ -53,6 +61,7 @@ export default function App() {
   const [deleting, setDeleting] = useState(false);
   const [source, setSource] = useState(null);
   const fsHandles = useRef(new Map());
+  const rootHandle = useRef(null);
   const t = T[lang];
   const canFS = typeof window !== "undefined" && "showDirectoryPicker" in window;
 
@@ -64,6 +73,15 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const { data } = await axios.get(`${API}/scans`);
+      setHistory(data.scans);
+    } catch {}
+  }, []);
+
+  useEffect(() => { loadHistory(); }, [loadHistory]);
 
   const stats = useMemo(() => {
     const byCat = {};
@@ -77,15 +95,21 @@ export default function App() {
     return { totalFiles: files.length, totalSize, reclaimable, safeCount, cautionCount, byCat };
   }, [files]);
 
-  const analyze = async (items, src) => {
-    setScan({ active: true, step: "ai", progress: 70 });
-    const payload = items.map(({ _file, _dir, ...rest }) => rest);
-    const { data } = await axios.post(`${API}/analyze`, { files: payload, source: src, language: lang });
+  const applyResult = (data, src) => {
     setFiles(data.files);
+    setApps(data.apps || []);
     setAiVerified(data.ai_verified);
     setSelected(new Set());
     setSource(src);
     setScan({ active: false, step: "ready", progress: 100 });
+    loadHistory();
+  };
+
+  const analyze = async (items, src) => {
+    setScan({ active: true, step: "ai", progress: 70 });
+    const payload = items.map(({ _file, _dir, ...rest }) => rest);
+    const { data } = await axios.post(`${API}/analyze`, { files: payload, source: src, language: lang, privacy_mode: privacyMode }, { timeout: 150000 });
+    applyResult(data, src);
   };
 
   const collectFS = async (dirHandle, base, out) => {
@@ -108,12 +132,13 @@ export default function App() {
   const handlePickFolder = async () => {
     try {
       const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+      rootHandle.current = dirHandle;
       setScan({ active: true, step: "scanning", progress: 15 });
       fsHandles.current = new Map();
       const items = [];
       await collectFS(dirHandle, dirHandle.name, items);
       setScan({ active: true, step: "hashing", progress: 40 });
-      await addHashes(items, (p) => setScan({ active: true, step: "hashing", progress: 40 + p * 25 }));
+      await addHashes(items, (p) => setScan({ active: true, step: "hashing", progress: 40 + p * 25 }), deepScan);
       await analyze(items, "fs");
     } catch (e) {
       setScan({ active: false, step: "ready", progress: 0 });
@@ -136,7 +161,7 @@ export default function App() {
         _file: f,
       }));
       setScan({ active: true, step: "hashing", progress: 40 });
-      await addHashes(items, (p) => setScan({ active: true, step: "hashing", progress: 40 + p * 25 }));
+      await addHashes(items, (p) => setScan({ active: true, step: "hashing", progress: 40 + p * 25 }), deepScan);
       await analyze(items, "input");
     } catch {
       setScan({ active: false, step: "ready", progress: 0 });
@@ -148,12 +173,8 @@ export default function App() {
     try {
       setScan({ active: true, step: "scanning", progress: 30 });
       setTimeout(() => setScan((s) => (s.active ? { ...s, step: "ai", progress: 65 } : s)), 700);
-      const { data } = await axios.post(`${API}/scan-preset`, { preset, language: lang });
-      setFiles(data.files);
-      setAiVerified(data.ai_verified);
-      setSelected(new Set());
-      setSource(`preset:${preset}`);
-      setScan({ active: false, step: "ready", progress: 100 });
+      const { data } = await axios.post(`${API}/scan-preset`, { preset, language: lang }, { timeout: 150000 });
+      applyResult(data, `preset:${preset}`);
     } catch {
       setScan({ active: false, step: "ready", progress: 0 });
       toast.error(t.toasts.scanFailed);
@@ -176,21 +197,59 @@ export default function App() {
     });
   };
 
+  const handleBoost = (fileIds, deselect) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      fileIds.forEach((id) => (deselect ? next.delete(id) : next.add(id)));
+      return next;
+    });
+  };
+
   const selectedFiles = files.filter((f) => selected.has(f.id));
   const selectedSize = selectedFiles.reduce((s, f) => s + f.size, 0);
   const selectedCaution = selectedFiles.filter((f) => f.safety === "caution").length;
   const isReal = source === "fs";
 
-  const handleDelete = async () => {
+  const handleExport = () => {
+    const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const rows = [t.csvHeaders.map(esc).join(",")];
+    files.forEach((f) => {
+      rows.push([f.name, f.path, f.size, f.modified, t.categories[f.category] || f.category,
+        t.badges[f.safety], f.recommended ? "✓" : "", lang === "he" ? f.reason_he : f.reason_en].map(esc).join(","));
+    });
+    const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `cleaniq-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast.success(t.toasts.exported);
+  };
+
+  const handleDelete = async (mode) => {
     setDeleting(true);
     let failed = 0;
     if (isReal) {
-      for (const f of selectedFiles) {
-        const h = fsHandles.current.get(f.path);
-        try {
-          if (h) await h.dir.removeEntry(h.name);
-          else failed++;
-        } catch { failed++; }
+      let trashDir = null;
+      if (mode === "trash") {
+        try { trashDir = await rootHandle.current.getDirectoryHandle("CleanIQ_Trash", { create: true }); } catch { failed = selectedFiles.length; }
+      }
+      if (failed === 0) {
+        for (const f of selectedFiles) {
+          const h = fsHandles.current.get(f.path);
+          try {
+            if (!h) { failed++; continue; }
+            if (mode === "trash") {
+              const srcHandle = await h.dir.getFileHandle(h.name);
+              const srcFile = await srcHandle.getFile();
+              const dest = await trashDir.getFileHandle(`${Date.now()}_${h.name}`, { create: true });
+              const w = await dest.createWritable();
+              await w.write(srcFile);
+              await w.close();
+            }
+            await h.dir.removeEntry(h.name);
+          } catch { failed++; }
+        }
       }
     }
     const deletedIds = new Set(selectedFiles.map((f) => f.id));
@@ -202,9 +261,12 @@ export default function App() {
     setModalOpen(false);
     if (failed > 0) {
       toast.error(t.toasts.deleteFailed);
+    } else if (isReal && mode === "trash") {
+      toast.success(t.toasts.trashed(deletedCount, formatBytes(deletedSize)));
+    } else if (isReal) {
+      toast.success(t.toasts.deleted(deletedCount, formatBytes(deletedSize)));
     } else {
-      const msg = isReal ? t.toasts.deleted(deletedCount, formatBytes(deletedSize)) : t.toasts.deletedSim(deletedCount, formatBytes(deletedSize));
-      toast.success(msg);
+      toast.success(t.toasts.deletedSim(deletedCount, formatBytes(deletedSize)));
     }
   };
 
@@ -214,10 +276,14 @@ export default function App() {
       <HeaderNav t={t} lang={lang} setLang={setLang} dark={dark} setDark={setDark} />
 
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-5 pb-28 sm:px-6">
+        <PrivacyShield t={t} privacyMode={privacyMode} setPrivacyMode={setPrivacyMode} />
+
         <FolderPickerScan
           t={t}
           scan={scan}
           canFS={canFS}
+          deepScan={deepScan}
+          setDeepScan={setDeepScan}
           onPickFolder={handlePickFolder}
           onInputFiles={handleInputFiles}
           onPreset={handlePreset}
@@ -226,6 +292,7 @@ export default function App() {
         {files.length > 0 ? (
           <>
             <StorageHero t={t} stats={stats} aiVerified={aiVerified} />
+            <AppBooster t={t} apps={apps} files={files} selected={selected} onBoost={handleBoost} />
             <AnalysisTable
               t={t}
               lang={lang}
@@ -234,6 +301,7 @@ export default function App() {
               toggleSelect={toggleSelect}
               toggleSelectAllSafe={toggleSelectAllSafe}
               openDetails={setDrawerFile}
+              onExport={handleExport}
             />
             <p className="text-center text-xs text-slate-400 dark:text-slate-500">{t.footer}</p>
           </>
@@ -245,6 +313,8 @@ export default function App() {
             </div>
           )
         )}
+
+        <ScanHistory t={t} lang={lang} history={history} />
       </main>
 
       <AnimatePresence>

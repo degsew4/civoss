@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, Trash2, Loader2 } from "lucide-react";
+import { AlertTriangle, Trash2, Loader2, Archive } from "lucide-react";
 import { formatBytes } from "../i18n";
 
 export default function DeleteConfirmationModal({ t, open, isReal, count, size, cautionCount, deleting, onConfirm, onCancel }) {
@@ -32,6 +32,13 @@ export default function DeleteConfirmationModal({ t, open, isReal, count, size, 
               {isReal ? t.modal.real : t.modal.simulated}
             </div>
 
+            {isReal && (
+              <div className="mt-2 flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                <Archive size={14} className="mt-0.5 shrink-0" />
+                {t.modal.trashNote}
+              </div>
+            )}
+
             {cautionCount > 0 && (
               <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs font-medium text-amber-600 dark:text-amber-400">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -50,24 +57,37 @@ export default function DeleteConfirmationModal({ t, open, isReal, count, size, 
               </div>
             </div>
 
-            <div className="mt-5 flex gap-2">
-              <button
-                data-testid="cancel-delete-button"
-                onClick={onCancel}
-                disabled={deleting}
-                className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                {t.modal.cancel}
-              </button>
-              <button
-                data-testid="confirm-delete-button"
-                onClick={onConfirm}
-                disabled={deleting}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
-              >
-                {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                {t.modal.confirm}
-              </button>
+            <div className="mt-5 flex flex-col gap-2">
+              {isReal && (
+                <button
+                  data-testid="confirm-trash-button"
+                  onClick={() => onConfirm("trash")}
+                  disabled={deleting}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {deleting ? <Loader2 size={15} className="animate-spin" /> : <Archive size={15} />}
+                  {t.modal.trashBtn}
+                </button>
+              )}
+              <div className="flex gap-2">
+                <button
+                  data-testid="cancel-delete-button"
+                  onClick={onCancel}
+                  disabled={deleting}
+                  className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {t.modal.cancel}
+                </button>
+                <button
+                  data-testid="confirm-delete-button"
+                  onClick={() => onConfirm("delete")}
+                  disabled={deleting}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+                >
+                  {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                  {t.modal.confirm}
+                </button>
+              </div>
             </div>
           </motion.div>
         </motion.div>
